@@ -1,4 +1,4 @@
-import create from 'zustand';
+import { create } from 'zustand';
 import { useEffect } from 'react';
 import useWebSocket from '../hooks/useWebSocket';
 
@@ -6,6 +6,7 @@ interface ChatMessage {
   id: string;
   content: string;
   timestamp: Date;
+  toolCall?: string;
 }
 
 interface ChatState {

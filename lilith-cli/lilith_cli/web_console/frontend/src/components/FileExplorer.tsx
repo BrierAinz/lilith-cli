@@ -1,8 +1,8 @@
 import React from 'react';
-import { useFileStore } from '../stores/fileStore';
+import { useFileStore, type FileNode as FileEntry } from '../stores/fileStore';
 
 interface FileNodeProps {
-  file: FileNode;
+  file: FileEntry;
 }
 
 const FileNode: React.FC<FileNodeProps> = ({ file }) => {
@@ -15,7 +15,7 @@ const FileNode: React.FC<FileNodeProps> = ({ file }) => {
   );
 };
 
-const FileExplorer: React.FC<{ files: FileNode[] }> = ({ files }) => {
+const FileExplorer: React.FC<{ files: FileEntry[] }> = ({ files }) => {
   return (
     <div className="w-64 bg-bg-deep overflow-y-auto">
       {files.map((file) => (

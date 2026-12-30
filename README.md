@@ -25,6 +25,8 @@ uv sync
 uv run lilith --help
 ```
 
+On Windows with Python 3.11, a path containing characters such as `ñ` can cause `No module named 'lilith_cli'` after a successful sync. Run `uv sync --no-editable`, then `uv run --no-editable lilith --help`. Keep `--no-editable` after `uv run` for subsequent commands, including `start`.
+
 [Configure a provider](docs/REFERENCE.md#la-hoguera--personal-workspace), then open a project with `uv run lilith start --root PROJECT_DIR`. Ask for a small change with a test. Use `/capabilities` to inspect the available tools.
 
 ## La Hoguera

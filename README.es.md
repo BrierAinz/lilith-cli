@@ -23,6 +23,8 @@ uv sync
 uv run lilith --help
 ```
 
+En Windows con Python 3.11, una ruta con caracteres como `ñ` puede provocar el error `No module named 'lilith_cli'` aunque la instalación termine bien. Ejecuta `uv sync --no-editable` y luego `uv run --no-editable lilith --help`. Conserva `--no-editable` después de `uv run` en las órdenes siguientes, incluida `start`.
+
 [Configura un proveedor](docs/REFERENCE.md#la-hoguera--personal-workspace). Sustituye `PROJECT_DIR` por la ruta del proyecto y abre `uv run lilith start --root PROJECT_DIR`. Consulta las herramientas con `/capabilities` y pide un cambio pequeño con una prueba.
 
 ## La Hoguera

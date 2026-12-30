@@ -2,6 +2,19 @@
 
 All notable changes to the public Lilith CLI repository are documented here.
 
+## Unreleased
+
+- The tokenless web API checks the local client, Host and browser Origin.
+- Review project plugins before running `/plugins trust` in the IDE. Trust applies
+  to that project, including future updates to its plugins.
+- Unreadable JSON stores stay in place until repaired. Failed IDE saves are visible.
+- Resume checks the project before changing history. Windows path spelling can vary.
+- `/bg stop` refuses to signal a live process without a matching creation record.
+  Older jobs and systems without a supported identity source require manual verification.
+- `lilith --version` skips loading commands and providers.
+- `/watch` records events, `/format --check` uses read-only modes, `/test` distinguishes
+  runner failures from test errors, and `/calc` rejects excessive integer powers.
+
 ## v4.6.0 — 2026-09-18
 
 ### Added

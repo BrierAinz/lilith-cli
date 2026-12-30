@@ -1,6 +1,6 @@
-import create from 'zustand';
+import { create } from 'zustand';
 
-interface FileNode {
+export interface FileNode {
   name: string;
   path: string;
   children?: FileNode[];

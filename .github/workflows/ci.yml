@@ -17,6 +17,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  web-console:
+    name: Web console
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: lilith-cli/lilith_cli/web_console/frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: test -s dist/index.html
+
   tests:
     name: Tests (${{ matrix.os }}, Python ${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
@@ -56,6 +73,9 @@ jobs:
 
       - name: Smoke test CLI
         run: uv run lilith --help
+
+      - if: runner.os == 'Windows'
+        run: ./lilith.ps1 --help
 
       - name: Test CLI
         run: uv run pytest -q lilith-cli/tests

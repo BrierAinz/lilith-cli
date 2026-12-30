@@ -37,8 +37,8 @@ def test_repeated_same_failure_avoids_compute_resource(tmp_path: Path) -> None:
     assert learned.avoided_resources("cocytus") == {"opencode_go"}
 
 
-def test_dispatcher_uses_learned_fallback(tmp_path: Path, monkeypatch) -> None:
-    state = tmp_path / "state.sqlite3"
+def test_dispatcher_uses_learned_fallback(local_mission_path: Path, monkeypatch) -> None:
+    state = local_mission_path / "state.sqlite3"
     store = OrchestrationStateStore(state)
     _failed_route(store, cause="provider timeout 1")
     _failed_route(store, cause="provider timeout 2")
@@ -52,7 +52,7 @@ def test_dispatcher_uses_learned_fallback(tmp_path: Path, monkeypatch) -> None:
         "cocytus",
         "Implementa un cambio pequeno",
         mission_id="fixture-mission",
-        workdir=str(tmp_path),
+        workdir=str(local_mission_path),
     )
     assert result.success
     assert result.data["compute_resource"] == "minimax_plus"

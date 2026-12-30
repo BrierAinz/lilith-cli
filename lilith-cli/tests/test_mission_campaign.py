@@ -18,8 +18,8 @@ def _parent(tmp_path: Path):
     return state, runs, kernel, registration
 
 
-def test_campaign_chains_and_deduplicates_child_mission(tmp_path: Path) -> None:
-    state, runs, _, parent = _parent(tmp_path)
+def test_campaign_chains_and_deduplicates_child_mission(local_mission_path: Path) -> None:
+    state, runs, _, parent = _parent(local_mission_path)
     recommendation = CampaignRecommendation(
         "Improve diagnostics",
         ("Diagnostic tests pass",),
@@ -55,8 +55,8 @@ def test_campaign_external_action_stays_operator_gated(tmp_path: Path) -> None:
     assert result["skipped"][0]["requires_operator"] is True
 
 
-def test_failed_mission_auto_repairs_but_stops_at_depth_two(tmp_path: Path) -> None:
-    state, runs, kernel, parent = _parent(tmp_path)
+def test_failed_mission_auto_repairs_but_stops_at_depth_two(local_mission_path: Path) -> None:
+    state, runs, kernel, parent = _parent(local_mission_path)
     closed = kernel.complete(
         parent.task_id,
         success=False,

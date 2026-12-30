@@ -236,11 +236,11 @@ def test_two_runtimes_cannot_execute_same_mission(tmp_path: Path) -> None:
     assert a.completed + b.completed == 1
 
 
-def test_campaign_child_runs_only_after_completed_parent(tmp_path: Path) -> None:
+def test_campaign_child_runs_only_after_completed_parent(local_mission_path: Path) -> None:
     from lilith_cli.mission.campaign import CampaignRecommendation
 
-    kernel, parent = _register(tmp_path, objective="parent mission")
-    store = OrchestrationStateStore(tmp_path / "state.sqlite3")
+    kernel, parent = _register(local_mission_path, objective="parent mission")
+    store = OrchestrationStateStore(local_mission_path / "state.sqlite3")
     parent_task = store.get()["tasks"][0]
     recommendation = CampaignRecommendation(
         objective="child mission",
@@ -252,15 +252,15 @@ def test_campaign_child_runs_only_after_completed_parent(tmp_path: Path) -> None
     from lilith_cli.mission.campaign import CampaignEngine
 
     engine = CampaignEngine(
-        state_path=tmp_path / "state.sqlite3",
-        longrun_root=tmp_path / "longruns",
+        state_path=local_mission_path / "state.sqlite3",
+        longrun_root=local_mission_path / "longruns",
     )
     # Parent is still pending, so a manually created child is not yet eligible.
     chained = engine.chain(parent.task_id, [recommendation])
     child_task_id = chained["created"][0]["registration"]["task_id"]
     runtime = AutonomousCampaignRuntime(
-        state_path=tmp_path / "state.sqlite3",
-        longrun_root=tmp_path / "longruns",
+        state_path=local_mission_path / "state.sqlite3",
+        longrun_root=local_mission_path / "longruns",
         max_missions=1,
         session_factory=lambda root: _CrashBeforeEffects(),
     )

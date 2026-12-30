@@ -15,10 +15,10 @@ class AllHealthy:
         }
 
 
-def test_cocytus_routes_through_broker_and_hides_legacy_identity(tmp_path: Path, monkeypatch) -> None:
-    project = tmp_path / "project"
+def test_cocytus_routes_through_broker_and_hides_legacy_identity(local_mission_path: Path, monkeypatch) -> None:
+    project = local_mission_path / "project"
     project.mkdir()
-    dispatcher = CourtDispatcher(state_path=tmp_path / "state.sqlite3", health=AllHealthy())
+    dispatcher = CourtDispatcher(state_path=local_mission_path / "state.sqlite3", health=AllHealthy())
 
     def fake_execute(*args, **kwargs):
         return ToolResult(True, {"agent": "Vor", "content": "done", "usage": {}}, "")

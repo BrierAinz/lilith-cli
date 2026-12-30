@@ -18,6 +18,31 @@ from pathlib import Path
 from typing import Any
 
 
+def _windows_birth(handle: int) -> int | None:
+    """Read the process creation FILETIME without rounding to seconds."""
+    import ctypes
+
+    if not isinstance(handle, int) or not handle:
+        return None
+    times = [ctypes.c_ulonglong() for _ in range(4)]
+    if not ctypes.windll.kernel32.GetProcessTimes(
+        ctypes.c_void_p(handle), *(ctypes.byref(t) for t in times)
+    ):
+        return None
+    return times[0].value or None
+
+
+def _posix_birth(pid: int) -> str | None:
+    """Linux start ticks are relative to boot. Never fall back to a PID alone."""
+    try:
+        boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+        # Field 2 (comm) may itself contain spaces and parentheses.
+        fields = Path(f"/proc/{pid}/stat").read_bytes().rsplit(b") ", 1)[1].split()
+        return f"{boot}:{int(fields[19])}" if boot else None
+    except (OSError, ValueError, IndexError):
+        return None
+
+
 class ProcessManager:
     """Manage long-running background processes for Lilith CLI.
 
@@ -65,7 +90,7 @@ class ProcessManager:
 
     def _is_alive(self, pid: int) -> bool:
         """Return True if *pid* is a running process."""
-        if pid <= 0:
+        if type(pid) is not int or not 0 < pid < 2**32:
             return False
         if sys.platform == "win32":
             # NUNCA usar os.kill(pid, 0) en Windows: cualquier señal que no
@@ -106,25 +131,32 @@ class ProcessManager:
             pass
         return None
 
-    def _kill(self, pid: int) -> bool:
+    def _kill(self, pid: int, birth: object) -> bool:
         """Terminate a process group (POSIX) or a single process (Windows)."""
         try:
             if sys.platform == "win32":
                 import ctypes
 
                 kernel = ctypes.windll.kernel32
-                handle = kernel.OpenProcess(1, False, pid)
-                if handle:
-                    kernel.TerminateProcess(handle, 0)
+                if type(birth) is not int or not 0 < birth < 2**64:
+                    return False
+                access = 0x1001  # terminate + query limited information
+                handle = kernel.OpenProcess(access, False, pid)
+                if not handle:
+                    return False
+                try:
+                    # Recheck on the very handle used for termination. The PID
+                    # may have been reassigned since the initial probe.
+                    if _windows_birth(handle) != birth:
+                        return False
+                    return bool(kernel.TerminateProcess(handle, 0))
+                finally:
                     kernel.CloseHandle(handle)
-                    return True
+            if not birth or os.getpgid(pid) != pid or _posix_birth(pid) != birth:
                 return False
-            try:
-                os.killpg(os.getpgid(pid), signal.SIGTERM)
-            except ProcessLookupError:
-                os.kill(pid, signal.SIGTERM)
+            os.killpg(pid, signal.SIGTERM)
             return True
-        except Exception:
+        except OSError:
             return False
 
     def _ensure_unique_name(self, name: str) -> str:
@@ -194,6 +226,8 @@ class ProcessManager:
             "cwd": cwd,
             "log_file": str(log_file.resolve()),
             "created_at": time.time(),
+            "birth": (_windows_birth(proc._handle) if sys.platform == "win32"
+                      else _posix_birth(pid)),
         }
         self._save_state(name, state)
         return pid
@@ -229,9 +263,11 @@ class ProcessManager:
         if not state:
             return False
         pid = state.get("pid", 0)
+        if type(pid) is not int or not 0 < pid < 2**32:
+            return False
         alive = self._is_alive(pid)
         if alive:
-            if not self._kill(pid):
+            if not self._kill(pid, state.get("birth")):
                 return False
             # Wait briefly for the process to terminate.
             for _ in range(20):

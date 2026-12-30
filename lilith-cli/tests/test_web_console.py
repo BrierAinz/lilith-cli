@@ -6,9 +6,11 @@ import pytest
 
 pytest.importorskip("fastapi")
 from fastapi import HTTPException
+from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 from lilith_cli.web_console.api.files import _safe_path
 from lilith_cli.web_console.server import create_app
+from starlette.routing import WebSocketRoute
 from starlette.websockets import WebSocketDisconnect
 
 TOKEN = "test-token-not-a-secret"
@@ -129,3 +131,61 @@ def test_tokenless_websocket_rejects_dns_rebinding_host(tmp_path: Path, monkeypa
     ):
         pass
     assert caught.value.code == 4401
+
+
+@pytest.mark.parametrize("rebinding", [False, True])
+def test_every_registered_route_checks_access(tmp_path: Path, monkeypatch, rebinding) -> None:
+    client = (
+        _tokenless_loopback_client(tmp_path, monkeypatch, "attacker.example")
+        if rebinding else _client(tmp_path)
+    )
+    # Keep this list independent of the middleware's exemptions.
+    public = {
+        (method, path)
+        for path in ("/docs", "/redoc", "/openapi.json")
+        for method in ("GET", "HEAD")
+    }
+    public.add(("GET", "/api/health/"))
+    seen = set()
+    with client:
+        for route in iter_route_contexts(client.app.routes):
+            path = route.path_format.format(path="example.txt", session_id="example")
+            if isinstance(route.original_route, WebSocketRoute):
+                with pytest.raises(WebSocketDisconnect) as caught, client.websocket_connect(path):
+                    pass
+                assert caught.value.code == 4401, path
+                seen.add(("WS", path))
+                continue
+            assert route.methods, route
+            for method in route.methods:
+                response = client.request(method, path, follow_redirects=False)
+                expected = 200 if (method, path) in public else 401
+                assert response.status_code == expected, (method, path)
+                seen.add((method, path))
+    assert public | {("WS", "/api/chat"), ("GET", "/api/files")} <= seen
+
+
+def test_auth_runs_before_cors(tmp_path: Path) -> None:
+    client = _client(tmp_path)
+    headers = {"Origin": "http://localhost:12356", "Access-Control-Request-Method": "GET"}
+    denied = client.options("/api/files", headers=headers)
+    assert denied.status_code == 401
+    assert denied.headers["content-type"] == "application/json"
+    assert "access-control-allow-origin" not in denied.headers
+    headers["Authorization"] = f"Bearer {TOKEN}"
+    allowed = client.options("/api/files", headers=headers)
+    assert allowed.status_code == 200
+    assert allowed.headers["access-control-allow-origin"] == headers["Origin"]
+    assert client.put("/api/files/example.txt", headers=headers).status_code == 403
+
+
+def test_authenticated_websocket_rejects_foreign_origin(tmp_path: Path) -> None:
+    with (
+        pytest.raises(WebSocketDisconnect) as caught,
+        _client(tmp_path).websocket_connect(
+            "/api/chat", headers={"origin": "https://attacker.example"},
+            subprotocols=["lilith-auth", TOKEN],
+        ),
+    ):
+        pass
+    assert caught.value.code == 4403

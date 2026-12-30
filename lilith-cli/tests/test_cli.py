@@ -187,3 +187,25 @@ def test_main_calls_reconfigure_first(monkeypatch):
     cli_main.main()
 
     assert call_order == ["reconfigure", "app"], call_order
+
+
+def test_version_skips_command_and_provider_imports():
+    import subprocess
+    import sys
+
+    script = """
+import sys
+from importlib.metadata import distribution
+entry = next(e for e in distribution('lilith-cli').entry_points if e.name == 'lilith')
+try:
+    entry.load()()
+finally:
+    assert 'lilith_cli.session_runtime' not in sys.modules
+    assert 'lilith_cli.main' not in sys.modules
+    assert 'litellm' not in sys.modules
+"""
+    result = subprocess.run([sys.executable, "-c", script, "--version"],
+                            capture_output=True, text=True, timeout=40)
+    assert result.returncode == 0, result.stderr
+    from lilith_cli import __version__
+    assert result.stdout.strip() == __version__

@@ -2,8 +2,30 @@
 
 __version__ = "4.6.0"
 
-from lilith_cli.trace import AgentTrace
-from lilith_cli.session_runtime import SessionRuntime, create_session
+
+def cli() -> None:
+    """Keep the standalone version query independent of the command tree."""
+    import sys
+
+    if sys.argv[1:] == ["--version"]:
+        print(__version__)
+        return
+
+    from .main import main
+
+    main()
+
+
+def __getattr__(name: str):
+    if name == "AgentTrace":
+        from .trace import AgentTrace
+
+        return AgentTrace
+    if name in {"SessionRuntime", "create_session"}:
+        from . import session_runtime
+
+        return getattr(session_runtime, name)
+    raise AttributeError(name)
 
 
 _FEATURE_DOCS: dict[str, str] = {

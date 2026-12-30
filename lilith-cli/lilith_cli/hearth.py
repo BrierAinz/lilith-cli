@@ -185,9 +185,9 @@ def home(root: str = ".", interactive: bool = False) -> None:
     console.print(Panel(Text("LILITH · LA HOGUERA\nRetoma una saga. Termina algo que importe.",
                              style="#8FD8E8"), border_style="#D5B96D"))
     console.print(Text(f"Proyecto: {path}"))
+    from .work_session import same_project
     sessions = [s for s in _list_saved_conversations()
-                if isinstance(s.get("project_root"), str)
-                and Path(s["project_root"]).resolve() == path][:5]
+                if same_project(path, s.get("project_root"))][:5]
     table = Table("Sesión", "Estado", "Saga / conversación", border_style="#8FD8E8")
     for session in sessions:
         goal = session.get("goal")
@@ -225,7 +225,8 @@ def start(root: str = ".", resume: str | None = None, config: str | None = None,
                 if not isinstance(saved, dict) or not isinstance(saved.get("messages"), list):
                     raise ValueError("La sesión no existe o no contiene una conversación válida.")
                 saved_root = saved.get("project_root")
-                if not isinstance(saved_root, str) or Path(saved_root).resolve() != path:
+                from .work_session import same_project
+                if not same_project(path, saved_root):
                     raise ValueError("La sesión pertenece a otro proyecto o no registra su raíz.")
                 if not all(isinstance(m, dict) and m.get("role") in
                            ("user", "assistant", "tool", "system") for m in saved["messages"]):

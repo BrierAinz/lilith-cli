@@ -402,15 +402,16 @@ class AgentMixin:
         from datetime import UTC, datetime
 
         conv_dir = CONFIG_DIR / "conversations"
-        conv_dir.mkdir(parents=True, exist_ok=True)
         timestamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
         path = conv_dir / f"conv_{timestamp}.json"
         try:
             import json as _json
 
+            conv_dir.mkdir(parents=True, exist_ok=True)
             path.write_text(
                 _json.dumps(
                     {
+                        "project_root": str(self.root),
                         "timestamp": timestamp,
                         "model": self.session.config.model,  # type: ignore[attr-defined]
                         "provider": self.session.config.provider,  # type: ignore[attr-defined]

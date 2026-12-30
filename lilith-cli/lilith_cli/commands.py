@@ -1785,6 +1785,13 @@ class ResumeCommand(BaseCommand):
         if data is None:
             return
 
+        from .work_session import same_project
+
+        root = getattr(self.session, "_project_root", Path.cwd())
+        if not isinstance(data, dict) or not same_project(root, data.get("project_root")):
+            render_error("La sesión no corresponde a este proyecto.")
+            return
+
         messages = data.get("messages", [])
         if not messages:
             render_error("La conversación seleccionada está vacía.")
@@ -1809,6 +1816,7 @@ class ResumeCommand(BaseCommand):
 
         # Preserve current system prompt, restore history.
         old_count = len(self.session.history)
+        self.session._conversation_name = filepath.name
         self.session.history = messages
         self.session._delegation_request_ids = delegation_requests
         self.session._delegation_namespace = delegation_namespace

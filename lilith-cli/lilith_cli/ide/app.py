@@ -665,7 +665,13 @@ class LilithIDEApp(
             import json as _json
 
             data = _json.loads(path.read_text(encoding="utf-8"))
-            messages = data.get("messages", [])
+            from ..work_session import same_project
+
+            if not same_project(self.root, data.get("project_root")):
+                raise ValueError("La sesión no corresponde a este proyecto.")
+            messages = data.get("messages")
+            if not isinstance(messages, list) or not all(isinstance(m, dict) for m in messages):
+                raise ValueError("Historial inválido.")
             self.session.history.clear()
             self.session.history.extend(messages)
             log = self.query_one("#chat-log", RichLog)

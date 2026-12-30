@@ -147,8 +147,8 @@ class HearthApp(App[tuple[str, str, str | None]]):
         from .repl import _list_saved_conversations
 
         source = self._supplied_sessions if self._supplied_sessions is not None else _list_saved_conversations()
-        self._sessions = [s for s in source if isinstance(s.get("project_root"), str)
-                          and Path(s["project_root"]).resolve() == self.root]
+        from .work_session import same_project
+        self._sessions = [s for s in source if same_project(self.root, s.get("project_root"))]
         self._filter(self.query_one("#search", Input).value)
 
     def _filter(self, query: str) -> None:

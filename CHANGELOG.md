@@ -4,6 +4,7 @@ All notable changes to the public Lilith CLI repository are documented here.
 
 ## Unreleased
 
+- Upgrade FastAPI and Starlette and check access to every web console route.
 - The tokenless web API checks the local client, Host and browser Origin.
 - Review project plugins before running `/plugins trust` in the IDE. Trust applies
   to that project, including future updates to its plugins.

@@ -47,6 +47,7 @@ from lilith_tools.watcher import (
     WatchStopTool,
 )
 
+from .json_store import read_store, write_store
 from .config import CONFIG_DIR
 from .render import console, get_theme, render_error, set_theme
 from rich.syntax import Syntax
@@ -2096,25 +2097,12 @@ async def run_alias_command(session: SessionRuntime, args: str) -> None:  # noqa
 
 def _load_aliases() -> dict[str, str]:
     """Carga alias desde ~/.yggdrasil/aliases.json."""
-    if not _ALIAS_FILE.exists():
-        return {}
-    try:
-        data = json.loads(_ALIAS_FILE.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            return data
-    except Exception as exc:  # pragma: no cover
-        logger = logging.getLogger(__name__)
-        logger.warning("Error cargando alias: %s", exc)
-    return {}
+    return read_store(_ALIAS_FILE, {})
 
 
 def _save_aliases(aliases: dict[str, str]) -> None:
     """Guarda alias en ~/.yggdrasil/aliases.json."""
-    _ALIAS_FILE.parent.mkdir(parents=True, exist_ok=True)
-    _ALIAS_FILE.write_text(
-        json.dumps(aliases, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    write_store(_ALIAS_FILE, aliases)
 
 
 # ── Stream helpers ──────────────────────────────────────────────────
@@ -2148,25 +2136,12 @@ async def run_stream_command(session: SessionRuntime, args: str) -> None:  # noq
 
 def _load_stream_config() -> dict[str, Any]:
     """Carga configuración de streaming."""
-    if not _STREAM_CONFIG_FILE.exists():
-        return {}
-    try:
-        data = json.loads(_STREAM_CONFIG_FILE.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            return data
-    except Exception as exc:  # pragma: no cover
-        logger = logging.getLogger(__name__)
-        logger.warning("Error cargando stream config: %s", exc)
-    return {}
+    return read_store(_STREAM_CONFIG_FILE, {})
 
 
 def _save_stream_config(config: dict[str, Any]) -> None:
     """Guarda configuración de streaming."""
-    _STREAM_CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    _STREAM_CONFIG_FILE.write_text(
-        json.dumps(config, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    write_store(_STREAM_CONFIG_FILE, config)
 
 
 # ── /auto command ────────────────────────────────────────────────────
@@ -3379,25 +3354,12 @@ _BOOKMARKS_PATH = CONFIG_DIR / "bookmarks.json"
 
 def _load_bookmarks() -> dict[str, str]:
     """Carga bookmarks desde ~/.yggdrasil/bookmarks.json."""
-    if not _BOOKMARKS_PATH.exists():
-        return {}
-    try:
-        data = json.loads(_BOOKMARKS_PATH.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            return data
-    except Exception as exc:  # pragma: no cover
-        logger = logging.getLogger(__name__)
-        logger.warning("Error cargando bookmarks: %s", exc)
-    return {}
+    return read_store(_BOOKMARKS_PATH, {})
 
 
 def _save_bookmarks(bookmarks: dict[str, str]) -> None:
     """Guarda bookmarks en ~/.yggdrasil/bookmarks.json."""
-    _BOOKMARKS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    _BOOKMARKS_PATH.write_text(
-        json.dumps(bookmarks, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    write_store(_BOOKMARKS_PATH, bookmarks)
 
 
 # ── /agent command ───────────────────────────────────────────────────
@@ -5474,28 +5436,11 @@ def _ensure_profiles() -> Path:
 
 def _load_profiles() -> dict[str, dict[str, Any]]:
     _ensure_profiles()
-    try:
-        import json as _json
-        data = _json.loads(_PROFILES_PATH.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            return data
-    except Exception as exc:
-        # Don't hide corruption: a broken profiles.json silently falling
-        # back to defaults makes /profile save look broken on next launch.
-        console.print(
-            f"[warning]profiles.json corrupto o ilegible ({exc}); "
-            f"usando defaults. Borrá {_PROFILES_PATH} para regenerar.[/]"
-        )
-    return dict(_DEFAULT_PROFILES)
+    return read_store(_PROFILES_PATH, dict(_DEFAULT_PROFILES))
 
 
 def _save_profiles(profiles: dict[str, dict[str, Any]]) -> None:
-    import json as _json
-    _PROFILES_PATH.parent.mkdir(parents=True, exist_ok=True)
-    _PROFILES_PATH.write_text(
-        _json.dumps(profiles, indent=2, ensure_ascii=False, default=str),
-        encoding="utf-8",
-    )
+    write_store(_PROFILES_PATH, profiles, default=str)
 
 _TEST_LAST_FAILED_PATH: Path = Path.home() / ".yggdrasil" / "test_last_failed.json"
 
@@ -8955,25 +8900,12 @@ def _load_snippets() -> dict[str, dict]:
 
     Tolera archivos corruptos devolviendo ``{}`` y registrando un aviso.
     """
-    if not _SNIPPETS_PATH.exists():
-        return {}
-    try:
-        data = json.loads(_SNIPPETS_PATH.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            return data
-    except Exception as exc:  # pragma: no cover
-        logger = logging.getLogger(__name__)
-        logger.warning("Error cargando snippets: %s", exc)
-    return {}
+    return read_store(_SNIPPETS_PATH, {})
 
 
 def _save_snippets(snippets: dict[str, dict]) -> None:
     """Guarda snippets en ``CONFIG_DIR/snippets.json``."""
-    _SNIPPETS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    _SNIPPETS_PATH.write_text(
-        json.dumps(snippets, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    write_store(_SNIPPETS_PATH, snippets)
 
 
 # ── Feedback command ─────────────────────────────────────────────────

@@ -37,7 +37,7 @@ def test_destructive_command_cannot_hide_as_local_command(tmp_path: Path) -> Non
     assert result["authority"]["requires_operator"] is True
 
 
-def test_local_admin_command_reports_effective_action(monkeypatch, tmp_path: Path) -> None:
+def test_local_admin_command_reports_effective_action(monkeypatch, local_mission_path: Path) -> None:
     from lilith_cli.mission import desktop
 
     monkeypatch.setattr(desktop, "_admin_token", lambda: True)
@@ -49,7 +49,7 @@ def test_local_admin_command_reports_effective_action(monkeypatch, tmp_path: Pat
     result = AdminCommandBroker.run(
         "Write-Output OK",
         action="local_command",
-        cwd=str(tmp_path),
+        cwd=str(local_mission_path),
     )
     assert result["executed"] is True
     assert result["effective_action"] == "local_command"

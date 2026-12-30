@@ -65,6 +65,22 @@ if _pkg_dir not in sys.path:
 # variable o pasan ``state_path`` explícito siguen mandando: esto solo
 # fija el valor por defecto.
 
+@pytest.fixture
+def local_mission_path(tmp_path: Path, monkeypatch) -> Path:
+    """Model a local workspace even when Windows TEMP is on another drive."""
+    from lilith_cli.mission.authority import AuthorityPolicy
+
+    domain = AuthorityPolicy._domain
+    if domain(str(tmp_path)) == "outside":
+        def local_domain(path):
+            if path and Path(path).resolve().is_relative_to(tmp_path):
+                return "crown"
+            return domain(path)
+
+        monkeypatch.setattr(AuthorityPolicy, "_domain", staticmethod(local_domain))
+    return tmp_path
+
+
 @pytest.fixture(autouse=True)
 def _isolate_orchestration_state(tmp_path, monkeypatch):
     monkeypatch.setenv(

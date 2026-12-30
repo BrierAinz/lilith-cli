@@ -1,11 +1,11 @@
 version: 2
 
+# Group routine updates only. Security fixes keep their own pull requests.
 updates:
   - package-ecosystem: "pip"
     directory: "/"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
     open-pull-requests-limit: 5
     groups:
       python-dependencies:
@@ -19,9 +19,12 @@ updates:
   - package-ecosystem: "npm"
     directory: "/lilith-cli/lilith_cli/web_console/frontend"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
     open-pull-requests-limit: 5
+    # Major upgrades need a separate type check and visual review of the console.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       frontend-dependencies:
         applies-to: version-updates

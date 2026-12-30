@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
+import uuid
 
 import pytest
 
@@ -167,19 +169,20 @@ class TestLocalProcesses:
         for p in result.data["processes"]:
             assert "python" in p["name"].lower()
 
-    def test_filter_applies_before_limit(self):
-        """El filtro debe mirar todos los procesos, no solo los primeros ``limit``.
-
-        Antes se recortaba a ``limit`` y recién después se filtraba, así que
-        buscar un nombre concreto devolvía 0 si no caía entre los primeros
-        procesos que enumeraba el sistema. El intérprete que corre este test
-        siempre existe, así que un límite chico no debería esconderlo.
-        """
-        tool = LocalProcessesTool()
-        result = tool.execute(filter="python", limit=3)
-        assert result.success
-        assert result.data["count"] >= 1
-        assert len(result.data["processes"]) <= 3
+    def test_filter_applies_before_limit(self, tmp_path):
+        """Find a known child even when the result is limited to one process."""
+        # Both commands wait for EOF on stdin. Keep the basename below Linux's
+        # 15-byte comm limit and independent of the pytest launcher.
+        name = "lc" + uuid.uuid4().hex[:10]
+        source = "/bin/cat"
+        if os.name == "nt":
+            name += ".exe"
+            source = os.path.join(os.environ["SystemRoot"], "System32", "sort.exe")
+        executable = shutil.copy(source, tmp_path / name)
+        with subprocess.Popen([executable], stdin=subprocess.PIPE) as child:
+            result = LocalProcessesTool().execute(filter=name, limit=1)
+            assert result.success, result.error
+            assert result.data["processes"] == [{"name": name, "pid": str(child.pid)}]
 
     def test_limit_is_respected_without_filter(self):
         tool = LocalProcessesTool()

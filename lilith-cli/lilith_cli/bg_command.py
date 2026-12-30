@@ -186,7 +186,7 @@ async def run_bg_command(session: SessionRuntime, args: str) -> None:  # noqa: A
             return
         ok = manager.stop(name)
         if not ok:
-            render_error(f"No se pudo detener ``{name}`` (¿no existe?).")
+            render_error(f"No se pudo detener ``{name}`` (comprueba el nombre y la identidad del proceso).")
             return
         console.print(f"[success]✓[/] Proceso ``{name}`` detenido y limpiado.")
         return

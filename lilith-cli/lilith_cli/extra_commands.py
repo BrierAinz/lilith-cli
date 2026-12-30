@@ -47,6 +47,9 @@ from lilith_tools.watcher import (
     WatchStopTool,
 )
 
+from rich.markup import escape
+
+from .json_store import read_store, write_store
 from .config import CONFIG_DIR
 from .render import console, get_theme, render_error, set_theme
 from rich.syntax import Syntax
@@ -2096,25 +2099,12 @@ async def run_alias_command(session: SessionRuntime, args: str) -> None:  # noqa
 
 def _load_aliases() -> dict[str, str]:
     """Carga alias desde ~/.yggdrasil/aliases.json."""
-    if not _ALIAS_FILE.exists():
-        return {}
-    try:
-        data = json.loads(_ALIAS_FILE.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            return data
-    except Exception as exc:  # pragma: no cover
-        logger = logging.getLogger(__name__)
-        logger.warning("Error cargando alias: %s", exc)
-    return {}
+    return read_store(_ALIAS_FILE, {})
 
 
 def _save_aliases(aliases: dict[str, str]) -> None:
     """Guarda alias en ~/.yggdrasil/aliases.json."""
-    _ALIAS_FILE.parent.mkdir(parents=True, exist_ok=True)
-    _ALIAS_FILE.write_text(
-        json.dumps(aliases, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    write_store(_ALIAS_FILE, aliases)
 
 
 # ── Stream helpers ──────────────────────────────────────────────────
@@ -2148,25 +2138,12 @@ async def run_stream_command(session: SessionRuntime, args: str) -> None:  # noq
 
 def _load_stream_config() -> dict[str, Any]:
     """Carga configuración de streaming."""
-    if not _STREAM_CONFIG_FILE.exists():
-        return {}
-    try:
-        data = json.loads(_STREAM_CONFIG_FILE.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            return data
-    except Exception as exc:  # pragma: no cover
-        logger = logging.getLogger(__name__)
-        logger.warning("Error cargando stream config: %s", exc)
-    return {}
+    return read_store(_STREAM_CONFIG_FILE, {})
 
 
 def _save_stream_config(config: dict[str, Any]) -> None:
     """Guarda configuración de streaming."""
-    _STREAM_CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    _STREAM_CONFIG_FILE.write_text(
-        json.dumps(config, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    write_store(_STREAM_CONFIG_FILE, config)
 
 
 # ── /auto command ────────────────────────────────────────────────────
@@ -3379,25 +3356,12 @@ _BOOKMARKS_PATH = CONFIG_DIR / "bookmarks.json"
 
 def _load_bookmarks() -> dict[str, str]:
     """Carga bookmarks desde ~/.yggdrasil/bookmarks.json."""
-    if not _BOOKMARKS_PATH.exists():
-        return {}
-    try:
-        data = json.loads(_BOOKMARKS_PATH.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            return data
-    except Exception as exc:  # pragma: no cover
-        logger = logging.getLogger(__name__)
-        logger.warning("Error cargando bookmarks: %s", exc)
-    return {}
+    return read_store(_BOOKMARKS_PATH, {})
 
 
 def _save_bookmarks(bookmarks: dict[str, str]) -> None:
     """Guarda bookmarks en ~/.yggdrasil/bookmarks.json."""
-    _BOOKMARKS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    _BOOKMARKS_PATH.write_text(
-        json.dumps(bookmarks, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    write_store(_BOOKMARKS_PATH, bookmarks)
 
 
 # ── /agent command ───────────────────────────────────────────────────
@@ -5474,28 +5438,11 @@ def _ensure_profiles() -> Path:
 
 def _load_profiles() -> dict[str, dict[str, Any]]:
     _ensure_profiles()
-    try:
-        import json as _json
-        data = _json.loads(_PROFILES_PATH.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            return data
-    except Exception as exc:
-        # Don't hide corruption: a broken profiles.json silently falling
-        # back to defaults makes /profile save look broken on next launch.
-        console.print(
-            f"[warning]profiles.json corrupto o ilegible ({exc}); "
-            f"usando defaults. Borrá {_PROFILES_PATH} para regenerar.[/]"
-        )
-    return dict(_DEFAULT_PROFILES)
+    return read_store(_PROFILES_PATH, dict(_DEFAULT_PROFILES))
 
 
 def _save_profiles(profiles: dict[str, dict[str, Any]]) -> None:
-    import json as _json
-    _PROFILES_PATH.parent.mkdir(parents=True, exist_ok=True)
-    _PROFILES_PATH.write_text(
-        _json.dumps(profiles, indent=2, ensure_ascii=False, default=str),
-        encoding="utf-8",
-    )
+    write_store(_PROFILES_PATH, profiles, default=str)
 
 _TEST_LAST_FAILED_PATH: Path = Path.home() / ".yggdrasil" / "test_last_failed.json"
 
@@ -5645,6 +5592,8 @@ def _run_pytest_subprocess(
     Returns:
         ``{"passed": int, "failed": int, "error": int, "duration": float,
            "last_failure": str | None, "returncode": int, "command": list[str]}``.
+        ``error`` is pytest's error count; when pytest could not run at all
+        the dict also carries a ``run_error`` message.
     """
     if cwd is None:
         # Asgard root sits two levels above lilith-stack/lilith-cli
@@ -5660,7 +5609,7 @@ def _run_pytest_subprocess(
             "last_failure": None,
             "returncode": -1,
             "command": [],
-            "error": target_error,
+            "run_error": target_error,
         }
 
     venv_py = cwd / ".venv" / "Scripts" / "python.exe"
@@ -5693,7 +5642,7 @@ def _run_pytest_subprocess(
             "last_failure": None,
             "returncode": -1,
             "command": cmd,
-            "error": f"pytest no disponible: {exc}",
+            "run_error": f"pytest no disponible: {exc}",
         }
     except subprocess.TimeoutExpired:
         return {
@@ -5704,7 +5653,7 @@ def _run_pytest_subprocess(
             "last_failure": None,
             "returncode": -1,
             "command": cmd,
-            "error": "pytest excedió el timeout (600s)",
+            "run_error": "pytest excedió el timeout (600s)",
         }
 
     output = (proc.stdout or "") + "\n" + (proc.stderr or "")
@@ -5715,6 +5664,13 @@ def _run_pytest_subprocess(
     summary["returncode"] = proc.returncode
     summary["command"] = cmd
     return summary
+
+
+def _render_test_run_error(message: str) -> None:
+    """Report that pytest could not run (as opposed to failing tests)."""
+    console.print(f"[error]{escape(message)}[/error]")
+    console.print("[dim]tip: verifica que .venv exista y pytest esté instalado[/dim]")
+    console.print()
 
 
 def _render_test_usage() -> None:
@@ -5794,6 +5750,9 @@ async def run_test_command(session: SessionRuntime, args: str) -> None:  # noqa:
         summary = _run_pytest_subprocess(
             _DEFAULT_TEST_SUITE, keyword=pattern
         )
+        if summary.get("run_error"):
+            _render_test_run_error(summary["run_error"])
+            return
         console.print(_render_test_summary(summary, summary["returncode"]))
         console.print()
         return
@@ -5826,12 +5785,8 @@ async def run_test_command(session: SessionRuntime, args: str) -> None:  # noqa:
         return
 
     summary = _run_pytest_subprocess(target, keyword=keyword)
-    if summary.get("error"):
-        console.print(f"[error]{summary['error']}[/error]")
-        console.print(
-            "[dim]tip: verifica que .venv exista y pytest esté instalado[/dim]"
-        )
-        console.print()
+    if summary.get("run_error"):
+        _render_test_run_error(summary["run_error"])
         return
     console.print(_render_test_summary(summary, summary["returncode"]))
     console.print()
@@ -8955,25 +8910,12 @@ def _load_snippets() -> dict[str, dict]:
 
     Tolera archivos corruptos devolviendo ``{}`` y registrando un aviso.
     """
-    if not _SNIPPETS_PATH.exists():
-        return {}
-    try:
-        data = json.loads(_SNIPPETS_PATH.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            return data
-    except Exception as exc:  # pragma: no cover
-        logger = logging.getLogger(__name__)
-        logger.warning("Error cargando snippets: %s", exc)
-    return {}
+    return read_store(_SNIPPETS_PATH, {})
 
 
 def _save_snippets(snippets: dict[str, dict]) -> None:
     """Guarda snippets en ``CONFIG_DIR/snippets.json``."""
-    _SNIPPETS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    _SNIPPETS_PATH.write_text(
-        json.dumps(snippets, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    write_store(_SNIPPETS_PATH, snippets)
 
 
 # ── Feedback command ─────────────────────────────────────────────────
@@ -9849,17 +9791,12 @@ async def run_format_command(session: SessionRuntime, args: str) -> None:  # noq
             render_error("Cancelado por el usuario")
             return
 
-    # Delegamos en FormatFileTool. Cuando --check está activo, lo transformamos
-    # en un audit pasándole check=True (que la herramienta respeta a través de
-    # su propio path de auditoría: cualquier formatter que soporte --check lo
-    # usará, los demás sólo reportarán rc≠0). Para mantener la promesa de
-    # "no modifica" del modo --check, le pasamos un formatter vacío y leemos
-    # el resultado rc sin invocar la mutación: la herramienta ya hace backup
-    # antes de tocar el disco, pero --check no debería siquiera llegar a ese
-    # punto. Para mantener la lógica simple y 100% segura, --check corre el
-    # formatter con --check cuando el formatter lo soporta (black, ruff).
+    # --check nunca pasa por FormatFileTool: corre la variante de solo
+    # revisión del formatter detectado (``black --check``, ``prettier
+    # --check``, ``gofmt -l``...). Si el formatter no tiene una, no se
+    # ejecuta nada en lugar de caer en la invocación que escribe.
     if check_only:
-        from lilith_tools.coding_tools import _detect_formatter, _run_command
+        from lilith_tools.coding_tools import _detect_formatter, _formatter_check_command
 
         detected = _detect_formatter(str(resolved), None)
         if detected is None:
@@ -9869,46 +9806,46 @@ async def run_format_command(session: SessionRuntime, args: str) -> None:  # noq
             )
             return
 
-        cmd_str = detected.strip()
-        # Inyectar --check al final cuando el formatter lo entienda.
-        # Reconocemos tanto la invocación directa (``ruff``, ``black``) como
-        # la variante con módulo de Python (``python -m black``,
-        # ``python -m ruff``).
-        lowered_first = cmd_str.split()[0].lower() if cmd_str else ""
-        is_black_or_ruff = Path(lowered_first).name in {"black", "ruff"} or any(
-            token in cmd_str.split() for token in ("black", "ruff")
-        )
-        if is_black_or_ruff:
-            cmd_str = f"{cmd_str} --check"
-        full_cmd = f"{cmd_str} {resolved}"
+        check = _formatter_check_command(detected)
+        if check is None:
+            render_error(
+                f"El formatter detectado ({detected}) no tiene un modo de solo "
+                "revisión conocido; no se ejecutó nada."
+            )
+            return
+        check_argv, pending_from_stdout = check
+        argv = [*check_argv, str(resolved)]
+        full_cmd = shlex.join(argv)
         try:
             proc = subprocess.run(
-                full_cmd,
+                argv,
                 cwd=str(resolved.parent),
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
                 timeout=60,
-                shell=True,
             )
         except subprocess.TimeoutExpired:
             render_error("El formatter agotó el tiempo después de 60s")
             return
         except FileNotFoundError:
-            render_error(f"Formatter no encontrado en PATH: {cmd_str}")
+            render_error(f"Formatter no encontrado en PATH: {check_argv[0]}")
             return
 
         console.print(
             "[info]Auditoría:[/info] [bold cyan]"
-            + full_cmd
+            + escape(full_cmd)
             + "[/bold cyan] [dim](solo reporte; sin cambios)[/dim]"
         )
         if proc.stdout:
             console.print(proc.stdout, markup=False)
         if proc.stderr:
             console.print(proc.stderr, markup=False)
-        label = "sin cambios pendientes" if proc.returncode == 0 else f"exit {proc.returncode}"
+        pending = proc.returncode != 0 or (pending_from_stdout and bool(proc.stdout.strip()))
+        label = (
+            f"cambios pendientes, exit {proc.returncode}" if pending else "sin cambios pendientes"
+        )
         console.print(
             f"[success]✓ format --check: reporte completado ({label}); no se modificaron archivos[/success]"
         )

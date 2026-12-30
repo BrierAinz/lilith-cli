@@ -30,6 +30,7 @@ def _write_conv(dirpath: Path, name: str, messages: list[dict], *, model: str = 
                 "model": model,
                 "provider": "test",
                 "messages": messages,
+                "project_root": str(Path.cwd()),
             },
             ensure_ascii=False,
         ),
@@ -183,3 +184,87 @@ async def test_slash_resume_rejects_unsafe_restore_without_mutation(tmp_path, mo
     await ResumeCommand(session).execute("1")
     assert session.history[0]["content"] == "before"
     assert session._delegation_request_ids == {("huginn_delegate", "old"): "b" * 32}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("variant", ["other", "relative", "slash", "case", "trailing"])
+async def test_resume_project_before_mutation(tmp_path, monkeypatch, variant):
+    import os
+    from types import SimpleNamespace
+    from lilith_cli import repl
+    from lilith_cli.commands import ResumeCommand
+    from lilith_cli.work_session import restore_session
+
+    root = tmp_path / "Project"
+    root.mkdir()
+    saved = {"other": str(tmp_path / "elsewhere"), "relative": ".",
+             "slash": root.as_posix(), "case": str(root).swapcase(),
+             "trailing": str(root) + os.sep}[variant]
+    path = _write_conv(tmp_path, "saved", [{"role": "user", "content": "new"}])
+    data = json.loads(path.read_text()) | {"project_root": saved}
+    path.write_text(json.dumps(data))
+    monkeypatch.setattr(repl, "_CONVERSATIONS_DIR", tmp_path)
+    session = SimpleNamespace(history=[], _project_root=str(root), _conversation_name="before")
+    before = vars(session).copy()
+    await ResumeCommand(session).execute("1")
+    if variant in ("other", "relative") or (variant == "case" and os.name != "nt"):
+        assert vars(session) == before
+        with pytest.raises(ValueError, match="proyecto"):
+            restore_session(session, data, root)
+        assert vars(session) == before
+    else:
+        assert session.history == data["messages"]
+        assert session._conversation_name == path.name
+        restore_session(session, data, root)
+
+
+def test_project_path_semantics_on_both_platforms(monkeypatch):
+    from pathlib import PurePosixPath, PureWindowsPath
+    from lilith_cli import work_session
+
+    for flavor, root, alternate, matches in [
+        (PureWindowsPath, r"C:\Code\App", "c:/code/app/", True),
+        (PurePosixPath, "/code/App", "/code/app/", False),
+        (PurePosixPath, "/code/App", "/code/App/", True),
+    ]:
+        class ResolvedPath(flavor):
+            def resolve(self):
+                return self
+
+        monkeypatch.setattr(work_session, "Path", ResolvedPath)
+        assert work_session.same_project(root, alternate) is matches
+
+
+def test_ide_save_and_resume_are_project_bound(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from lilith_cli.ide.app import LilithIDEApp
+    from lilith_cli.ide.views import agent_view
+
+    monkeypatch.setattr(agent_view, "CONFIG_DIR", tmp_path)
+    session = SimpleNamespace(history=[{"role": "user", "content": "saved"}],
+                              config=SimpleNamespace(model="test", provider="test"),
+                              total_usage={})
+    app = SimpleNamespace(session=session, root=tmp_path, notify=Mock(), query_one=Mock())
+    agent_view.AgentMixin._auto_save_conversation(app)
+    path, = (tmp_path / "conversations").glob("*.json")
+    session.history = [{"role": "user", "content": "current"}]
+    app.root = tmp_path / "other"
+    LilithIDEApp._load_conversation(app, path)
+    assert session.history[0]["content"] == "current"
+    app.query_one.assert_not_called()
+    app.root = tmp_path
+    LilithIDEApp._load_conversation(app, path)
+    assert session.history[0]["content"] == "saved"
+
+
+def test_ide_notifies_when_directory_creation_fails(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from lilith_cli.ide.views import agent_view
+
+    monkeypatch.setattr(agent_view, "CONFIG_DIR", tmp_path)
+    (tmp_path / "conversations").touch()
+    app = SimpleNamespace(session=SimpleNamespace(history=[{}]), root=tmp_path, notify=Mock())
+    agent_view.AgentMixin._auto_save_conversation(app)
+    assert app.notify.call_args.kwargs["severity"] == "warning"

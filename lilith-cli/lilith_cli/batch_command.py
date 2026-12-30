@@ -26,6 +26,7 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from .json_store import read_store, write_store
 from .render import console, render_error
 
 if TYPE_CHECKING:
@@ -34,6 +35,10 @@ if TYPE_CHECKING:
 
 _BATCH_DIR: Path = Path.home() / ".yggdrasil"
 _BATCH_FILE: Path = _BATCH_DIR / "batches.json"
+
+
+def _valid_batches(data):
+    return {k: v for k, v in data.items() if isinstance(v, list)}
 
 
 class _BatchStore:
@@ -57,20 +62,10 @@ class _BatchStore:
 
     def load(self) -> dict[str, list[str]]:
         self.ensure()
-        try:
-            data = json.loads(self.batch_file.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                return {str(k): [str(p) for p in v] for k, v in data.items()}
-        except Exception:
-            pass
-        return {}
+        return read_store(self.batch_file, {}, clean=_valid_batches)
 
     def save(self, batches: dict[str, list[str]]) -> None:
-        self.ensure()
-        self.batch_file.write_text(
-            json.dumps(batches, indent=2, ensure_ascii=False, sort_keys=True),
-            encoding="utf-8",
-        )
+        write_store(self.batch_file, batches, clean=_valid_batches, sort_keys=True)
 
 
 _BATCH_STORE = _BatchStore()

@@ -11,6 +11,15 @@ import sys
 import time
 
 
+def same_project(root: str | Path, saved: object) -> bool:
+    if not isinstance(saved, str) or not saved or not Path(saved).is_absolute():
+        return False
+    try:
+        return Path(saved).resolve() == Path(root).resolve()
+    except (OSError, RuntimeError, ValueError):
+        return False
+
+
 def checkpoint(session) -> None:
     from .repl import _auto_save_conversation
 
@@ -78,7 +87,7 @@ async def track_stream(session, stream):
 
 
 def restore_session(session, data: dict, root: Path, *, replay_guard: bool = False) -> None:
-    if not isinstance(data.get("project_root"), str) or Path(data["project_root"]).resolve() != root:
+    if not same_project(root, data.get("project_root")):
         raise ValueError("La sesión no corresponde a este proyecto.")
     progress = data.get("progress") or {}
     if progress.get("pending"):

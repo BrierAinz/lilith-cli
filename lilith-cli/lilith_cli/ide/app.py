@@ -6,6 +6,7 @@ import asyncio
 import dataclasses
 import difflib
 import json
+import logging
 import re
 import shutil
 from collections.abc import Callable
@@ -89,6 +90,8 @@ from .views.file_tree import FileTreeMixin
 from .views.terminal import TerminalMixin
 from .views.git_view import GitMixin
 from .views.court_panel import CourtPanelMixin
+
+logger = logging.getLogger(__name__)
 
 class LilithIDEApp(
     QualityMixin,
@@ -345,14 +348,28 @@ class LilithIDEApp(
             # Already available text appears immediately.
 
     def _load_plugins(self) -> None:
-        """Discover and register plugins from .yggdrasil/plugins/."""
+        """Register project plugins only after explicit trust."""
+        candidates = self.plugin_manager.discover()
+        if not candidates:
+            return
+        if not self.plugin_manager.is_trusted():
+            from rich.markup import escape
+
+            names = escape(", ".join(path.name for path in candidates))
+            directory = self.plugin_manager.PLUGIN_DIR.as_posix()
+            self._chat_system(
+                f"[warning]Este proyecto trae plugins en {directory} ({names}). "
+                "No se ejecutaron: son código del repositorio. Si confías en él, "
+                "escribe /plugins trust.[/]"
+            )
+            return
         try:
             self.plugin_manager.load_all()
             loaded = self.plugin_manager.register_all(self)
             if loaded:
                 self._chat_system(f"[dim]Plugins cargados: {', '.join(loaded)}[/]")
         except Exception:
-            pass
+            logger.exception("Plugin startup failed")
 
     def notify(
         self,
@@ -648,7 +665,13 @@ class LilithIDEApp(
             import json as _json
 
             data = _json.loads(path.read_text(encoding="utf-8"))
-            messages = data.get("messages", [])
+            from ..work_session import same_project
+
+            if not same_project(self.root, data.get("project_root")):
+                raise ValueError("La sesión no corresponde a este proyecto.")
+            messages = data.get("messages")
+            if not isinstance(messages, list) or not all(isinstance(m, dict) for m in messages):
+                raise ValueError("Historial inválido.")
             self.session.history.clear()
             self.session.history.extend(messages)
             log = self.query_one("#chat-log", RichLog)

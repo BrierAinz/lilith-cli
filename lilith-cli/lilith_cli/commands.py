@@ -21,6 +21,7 @@ from rich.markdown import Markdown
 from rich.panel import Panel
 from rich.table import Table
 
+from .json_store import read_store, write_store
 from .config import CONFIG_DIR, CONFIG_FILE, find_project_config, load_config
 from .render import (
     console,
@@ -38,25 +39,12 @@ _FEEDBACK_PATH = CONFIG_DIR / "feedback.json"
 
 def _load_feedback() -> list[dict[str, Any]]:
     """Load feedback entries from ``~/.yggdrasil/feedback.json``."""
-    if not _FEEDBACK_PATH.exists():
-        return []
-    try:
-        data = json.loads(_FEEDBACK_PATH.read_text(encoding="utf-8"))
-        if isinstance(data, list):
-            return data
-    except Exception as exc:  # pragma: no cover — defensive
-        logger = logging.getLogger(__name__)
-        logger.warning("Error cargando feedback: %s", exc)
-    return []
+    return read_store(_FEEDBACK_PATH, [])
 
 
 def _save_feedback(entries: list[dict[str, Any]]) -> None:
     """Persist feedback entries to ``~/.yggdrasil/feedback.json``."""
-    _FEEDBACK_PATH.parent.mkdir(parents=True, exist_ok=True)
-    _FEEDBACK_PATH.write_text(
-        json.dumps(entries, indent=2, ensure_ascii=False, default=str),
-        encoding="utf-8",
-    )
+    write_store(_FEEDBACK_PATH, entries, default=str)
 
 
 if TYPE_CHECKING:
@@ -71,25 +59,12 @@ _BOOKMARKS_PATH = CONFIG_DIR / "bookmarks.json"
 
 def _load_bookmarks() -> list[dict[str, Any]]:
     """Load bookmarks from ``~/.yggdrasil/bookmarks.json``."""
-    if not _BOOKMARKS_PATH.exists():
-        return []
-    try:
-        data = json.loads(_BOOKMARKS_PATH.read_text(encoding="utf-8"))
-        if isinstance(data, list):
-            return data
-    except Exception as exc:  # pragma: no cover — defensive
-        logger = logging.getLogger(__name__)
-        logger.warning("Error cargando bookmarks: %s", exc)
-    return []
+    return read_store(_BOOKMARKS_PATH, [])
 
 
 def _save_bookmarks(bookmarks: list[dict[str, Any]]) -> None:
     """Persist bookmarks to ``~/.yggdrasil/bookmarks.json``."""
-    _BOOKMARKS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    _BOOKMARKS_PATH.write_text(
-        json.dumps(bookmarks, indent=2, ensure_ascii=False, default=str),
-        encoding="utf-8",
-    )
+    write_store(_BOOKMARKS_PATH, bookmarks, default=str)
 
 
 # ── Base command ────────────────────────────────────────────────────
@@ -1810,6 +1785,13 @@ class ResumeCommand(BaseCommand):
         if data is None:
             return
 
+        from .work_session import same_project
+
+        root = getattr(self.session, "_project_root", Path.cwd())
+        if not isinstance(data, dict) or not same_project(root, data.get("project_root")):
+            render_error("La sesión no corresponde a este proyecto.")
+            return
+
         messages = data.get("messages", [])
         if not messages:
             render_error("La conversación seleccionada está vacía.")
@@ -1834,6 +1816,7 @@ class ResumeCommand(BaseCommand):
 
         # Preserve current system prompt, restore history.
         old_count = len(self.session.history)
+        self.session._conversation_name = filepath.name
         self.session.history = messages
         self.session._delegation_request_ids = delegation_requests
         self.session._delegation_namespace = delegation_namespace
@@ -2904,27 +2887,18 @@ _MACROS_PATH = CONFIG_DIR / "macros.json"
 _macro_recording: dict[int, list[str]] = {}
 
 
+def _valid_macros(data):
+    return {k: v for k, v in data.items() if isinstance(v, list)}
+
+
 def _load_macros() -> dict[str, list[str]]:
     """Load macros from ``~/.yggdrasil/macros.json``."""
-    if not _MACROS_PATH.exists():
-        return {}
-    try:
-        data = json.loads(_MACROS_PATH.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            return {k: v for k, v in data.items() if isinstance(v, list)}
-    except Exception as exc:  # pragma: no cover — defensive
-        logger = logging.getLogger(__name__)
-        logger.warning("Error cargando macros: %s", exc)
-    return {}
+    return read_store(_MACROS_PATH, {}, clean=_valid_macros)
 
 
 def _save_macros(macros: dict[str, list[str]]) -> None:
     """Persist macros to ``~/.yggdrasil/macros.json``."""
-    _MACROS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    _MACROS_PATH.write_text(
-        json.dumps(macros, indent=2, ensure_ascii=False),
-        encoding="utf-8",
-    )
+    write_store(_MACROS_PATH, macros, clean=_valid_macros)
 
 
 class MacroCommand(BaseCommand):

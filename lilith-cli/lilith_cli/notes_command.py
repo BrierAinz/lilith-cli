@@ -39,6 +39,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from .json_store import read_store, write_store
 from .config import CONFIG_DIR
 from .render import console, render_error
 
@@ -58,34 +59,24 @@ logger = logging.getLogger(__name__)
 # ── Storage helpers ────────────────────────────────────────────────
 
 
+def _valid_notes(data):
+    return [n for n in data if isinstance(n, dict) and "text" in n]
+
+
 def _load_notes() -> list[dict[str, Any]]:
     """Return notes from ``~/.yggdrasil/notes.json``, or ``[]`` if missing.
 
-    Malformed files are treated as empty so a corrupted store cannot break
-    the REPL — the user can ``/note clear`` to recover.
+    Unreadable notes remain on disk until repaired.
     """
-    if not _NOTES_PATH.exists():
-        return []
-    try:
-        data = json.loads(_NOTES_PATH.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        logger.warning("Error cargando notes: %s", exc)
-        return []
-    if not isinstance(data, list):
-        return []
-    return [n for n in data if isinstance(n, dict) and "text" in n]
+    return read_store(_NOTES_PATH, [], clean=_valid_notes)
 
 
 def _save_notes(notes: list[dict[str, Any]]) -> None:
     """Persist ``notes`` to ``~/.yggdrasil/notes.json``.
 
-    Created atomically via ``mkdir(parents=True)`` + ``write_text``.
+    The original is replaced only after writing succeeds.
     """
-    _NOTES_PATH.parent.mkdir(parents=True, exist_ok=True)
-    _NOTES_PATH.write_text(
-        json.dumps(notes, indent=2, ensure_ascii=False, default=str),
-        encoding="utf-8",
-    )
+    write_store(_NOTES_PATH, notes, clean=_valid_notes, default=str)
 
 
 def _next_id(notes: list[dict[str, Any]]) -> int:

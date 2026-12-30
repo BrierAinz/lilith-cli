@@ -40,7 +40,7 @@ dev = [
 ]
 
 [project.scripts]
-lilith = "lilith_cli.main:main"
+lilith = "lilith_cli:cli"
 
 [project.urls]
 Repository = "https://github.com/BrierAinz/lilith-cli"

@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from .json_store import read_store, write_store
 from .render import console, render_error
 
 if TYPE_CHECKING:
@@ -39,6 +40,16 @@ _DEFAULT_PIPELINES: dict[str, list[dict[str, Any]]] = {
 }
 
 
+def _valid_pipelines(data):
+    return {
+        key: steps for key, steps in data.items()
+        if isinstance(steps, list) and all(
+            isinstance(step, dict) and isinstance(step.get("name"), str)
+            and isinstance(step.get("args", {}), dict) for step in steps
+        )
+    }
+
+
 class _PipelineStore:
     """Simple mutable wrapper used by tests to inject a temporary pipeline file."""
 
@@ -60,29 +71,10 @@ class _PipelineStore:
 
     def load(self) -> dict[str, list[dict[str, Any]]]:
         self.ensure()
-        try:
-            data = json.loads(self.pipeline_file.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                return {
-                    str(k): [
-                        {"name": str(step.get("name", "")), "args": dict(step.get("args", {}))}
-                        for step in v
-                    ]
-                    for k, v in data.items()
-                }
-        except Exception:
-            pass
-        return {
-            k: [{"name": step["name"], "args": dict(step.get("args", {}))} for step in v]
-            for k, v in _DEFAULT_PIPELINES.items()
-        }
+        return read_store(self.pipeline_file, dict(_DEFAULT_PIPELINES), clean=_valid_pipelines)
 
     def save(self, pipelines: dict[str, list[dict[str, Any]]]) -> None:
-        self.pipeline_dir.mkdir(parents=True, exist_ok=True)
-        self.pipeline_file.write_text(
-            json.dumps(pipelines, indent=2, ensure_ascii=False, sort_keys=True),
-            encoding="utf-8",
-        )
+        write_store(self.pipeline_file, pipelines, clean=_valid_pipelines, sort_keys=True)
 
 
 _PIPELINE_STORE = _PipelineStore()

@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from .json_store import read_store, write_store
 from .render import console, render_error
 
 
@@ -75,27 +76,20 @@ class _WorkflowStore:
 _WORKFLOW_STORE = _WorkflowStore()
 
 
+def _valid_workflows(data):
+    return {k: v for k, v in data.items() if isinstance(v, list)}
+
+
 def _load_workflows() -> dict[str, list[str]]:
     workflow_dir = _WORKFLOW_STORE.workflow_dir
     workflow_file = _WORKFLOW_STORE.workflow_file
     _ensure_workflow_file(workflow_dir, workflow_file)
-    try:
-        data = json.loads(workflow_file.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            return {str(k): [str(s) for s in v] for k, v in data.items()}
-    except Exception:
-        pass
-    return dict(_DEFAULT_WORKFLOWS)
+    return read_store(workflow_file, dict(_DEFAULT_WORKFLOWS), clean=_valid_workflows)
 
 
 def _save_workflows(workflows: dict[str, list[str]]) -> None:
-    workflow_dir = _WORKFLOW_STORE.workflow_dir
     workflow_file = _WORKFLOW_STORE.workflow_file
-    workflow_dir.mkdir(parents=True, exist_ok=True)
-    workflow_file.write_text(
-        json.dumps(workflows, indent=2, ensure_ascii=False, sort_keys=True),
-        encoding="utf-8",
-    )
+    write_store(workflow_file, workflows, clean=_valid_workflows, sort_keys=True)
 
 
 async def _run_workflow_steps(

@@ -345,10 +345,32 @@ def test_ide_command_palette_modal(snap_compare, snapshot, fake_session, project
 
     async def run_before(pilot) -> None:
         await _settle(pilot)
+        # The modal preserves the last frame of the underlying chat. Paint
+        # its focused cursor in the visible phase before switching screens.
+        chat = app.query_one("#chat-input", TextArea)
+        assert await _wait_for(lambda: chat.has_focus)
+        # Keep the visible blink phase in TextArea's line-cache key. Turning
+        # cursor_blink off can reuse a line cached during the hidden phase.
+        chat._pause_blink(visible=True)
+        await pilot.pause()
         await pilot.press("ctrl+shift+p")
-        await pilot.pause()
+        assert await _wait_for(
+            lambda: isinstance(app.screen, CommandPaletteScreen) and app.screen.is_mounted
+        ), "Command palette did not mount"
+        screen = app.screen
+        field = screen.query_one("#palette-input", Input)
+        results = screen.query_one("#palette-results", OptionList)
+        # on_mount schedules the first list update after refresh.
+        assert await _wait_for(
+            lambda: field.has_focus and results.option_count > 0
+        ), "Command palette did not finish its first refresh"
+        await pilot.wait_for_scheduled_animations()
         await pilot.press(*"archivo")
-        await pilot.pause()
+        assert await _wait_for(
+            lambda: field.value == "archivo" and results.option_count == 4
+            and results.highlighted == 0
+        ), "Command palette did not finish filtering"
+        await pilot.wait_for_scheduled_animations()
         _freeze_inputs(pilot.app)
         _stop_workers(pilot.app)
 
